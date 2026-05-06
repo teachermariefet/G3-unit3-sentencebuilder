@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Family Sentence Builder - Smartboard Edition</title>
+    <link href="https://fonts.googleapis.com/css2?family=Balsamiq+Sans:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #4a90e2;
+            --secondary: #f39c12;
+            --success: #2ecc71;
+            --error: #e74c3c;
+            --bg: #f4f7f6;
+        }
+
+        body {
+            font-family: 'Balsamiq Sans', cursive;
+            background-color: var(--bg);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: none; 
+            user-select: none;
+        }
+
+        #ui-layer {
+            width: 100%;
+            padding: 15px 10px;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            background: #fff;
+            border-bottom: 4px solid #333;
+            z-index: 100;
+        }
+
+        button {
+            font-family: 'Balsamiq Sans', cursive;
+            padding: 12px 20px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            border: 3px solid #333;
+            border-radius: 12px;
+            background: white;
+            box-shadow: 4px 4px 0px #333;
+        }
+
+        button:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0px #333; }
+
+        #name-display { font-weight: bold; font-size: 1.4rem; }
+
+        #main-stage {
+            display: flex;
+            width: 100%;
+            flex: 1;
+            gap: 15px;
+            padding: 15px;
+            box-sizing: border-box;
+        }
+
+        .dialogue-half {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            border-radius: 25px;
+            padding: 15px;
+            background: #fff;
+            border: 4px solid #333;
+        }
+
+        .side-a { border-color: var(--primary); background: #ebf4ff; }
+        .side-b { border-color: var(--secondary); background: #fff9eb; }
+
+        .zh-clue { 
+            display: block;
+            text-align: center;
+            font-size: 1.8rem; 
+            color: #888; 
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+
+        .drop-zone {
+            min-height: 100px;
+            border: 3px dashed #bbb;
+            border-radius: 20px;
+            background: rgba(255,255,255,0.7);
+            display: flex;
+            flex-wrap: wrap; 
+            justify-content: center;
+            align-items: center;
+            padding: 10px;
+            gap: 8px;
+            margin-bottom: 15px;
+        }
+
+        .word-bank {
+            flex: 1;
+            display: flex;
+            flex-wrap: wrap;
+            align-content: flex-start;
+            justify-content: center;
+            gap: 10px;
+            padding: 15px;
+            background: rgba(0,0,0,0.03);
+            border-radius: 20px;
+        }
+
+        .word-card {
+            padding: 10px 18px;
+            background: white;
+            border: 3px solid #333;
+            border-radius: 12px;
+            font-size: 1.8rem;
+            cursor: pointer;
+            box-shadow: 3px 3px 0px #333;
+            touch-action: none;
+        }
+
+        .word-card.correct { background: var(--success) !important; color: white; border-color: #1b7e43; }
+        .word-card.incorrect { background: var(--error) !important; color: white; border-color: #9b2c21; }
+    </style>
+</head>
+<body>
+
+<div id="ui-layer">
+    <button onclick="editNames()">Names ✏️</button>
+    <button style="background:var(--secondary); color:white;" onclick="pickTwoStudents()">Pick Students 🎲</button>
+    <span id="name-display">A: - | B: -</span>
+    <button style="background:#9b59b6; color:white;" onclick="checkAll()">Check All ✅</button>
+    <button style="background:var(--success); color:white;" onclick="nextRound()">Next Round ➡️</button>
+</div>
+
+<div id="main-stage">
+    <div class="dialogue-half side-a">
+        <span id="zh-a" class="zh-clue"></span>
+        <div id="drop-a" class="drop-zone"></div>
+        <div id="bank-a" class="word-bank"></div>
+    </div>
+
+    <div class="dialogue-half side-b">
+        <span id="zh-b" class="zh-clue"></span>
+        <div id="drop-b" class="drop-zone"></div>
+        <div id="bank-b" class="word-bank"></div>
+    </div>
+</div>
+
+<script>
+    let audioCtx;
+    function playSound(freq, type = 'sine', duration = 0.1) {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + duration);
+    }
+
+    const rounds = [
+        { a: { en: "Who is he?", zh: "他是誰？", dist: "she?" }, b: { en: "He is my father.", zh: "他是我父親。", dist: "mother." } },
+        { a: { en: "Who is she?", zh: "她是誰？", dist: "he?" }, b: { en: "She is my mother.", zh: "她是我母親。", dist: "father." } },
+        { a: { en: "Who is he?", zh: "他是誰？", dist: "sister?" }, b: { en: "He is my grandfather.", zh: "他是我祖父。", dist: "grandmother." } },
+        { a: { en: "She is my grandmother.", zh: "她是我祖母。", dist: "grandfather." }, b: { en: "Who is she?", zh: "她是誰？", dist: "he?" } },
+        { a: { en: "Who is he?", zh: "他是誰？", dist: "brother?" }, b: { en: "He is my brother.", zh: "他是我兄弟。", dist: "sister." } },
+        { a: { en: "She is my sister.", zh: "她是我姊妹。", dist: "brother." }, b: { en: "Who is she?", zh: "她是誰？", dist: "he?" } }
+    ];
+
+    let currentRoundIdx = 0;
+    let students = ["Student 1", "Student 2"];
+
+    function attachInteraction(el, side) {
+        let isMoving = false;
+        let startX, startY;
+
+        el.onpointerdown = (e) => {
+            el.setPointerCapture(e.pointerId);
+            isMoving = false;
+            startX = e.clientX;
+            startY = e.clientY;
+            // Clear feedback on touch
+            document.querySelectorAll('.word-card').forEach(c => c.classList.remove('correct', 'incorrect'));
+        };
+
+        el.onpointermove = (e) => {
+            if(el.hasPointerCapture(e.pointerId)) {
+                if (Math.abs(e.clientX - startX) > 15 || Math.abs(e.clientY - startY) > 15) isMoving = true;
+            }
+        };
+
+        el.onpointerup = (e) => {
+            const drop = document.getElementById(`drop-${side}`);
+            const bank = document.getElementById(`bank-${side}`);
+            const rect = drop.getBoundingClientRect();
+            const inDrop = (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom);
+
+            if (inDrop || !isMoving) {
+                if (el.parentNode === bank) {
+                    drop.appendChild(el);
+                    playSound(600, 'sine', 0.05);
+                } else {
+                    bank.appendChild(el);
+                    playSound(300, 'sine', 0.05);
+                }
+            }
+            el.releasePointerCapture(e.pointerId);
+        };
+    }
+
+    function createWords(sentence, distractor, bankId, side) {
+        const bank = document.getElementById(bankId);
+        bank.innerHTML = "";
+        let words = sentence.split(" ");
+        words.push(distractor); // Distractor now includes punctuation if needed
+
+        words.sort(() => Math.random() - 0.5).forEach(w => {
+            const card = document.createElement('div');
+            card.className = 'word-card';
+            card.innerText = w;
+            attachInteraction(card, side);
+            bank.appendChild(card);
+        });
+    }
+
+    function checkAll() {
+        const r = rounds[currentRoundIdx];
+        const check = (dropId, targetEn) => {
+            const cards = Array.from(document.getElementById(dropId).children);
+            const targetWords = targetEn.split(" ");
+            let allOk = true;
+
+            if (cards.length !== targetWords.length) allOk = false;
+
+            cards.forEach((c, i) => {
+                if (targetWords[i] && c.innerText === targetWords[i]) {
+                    c.classList.add('correct');
+                } else {
+                    c.classList.add('incorrect');
+                    allOk = false;
+                }
+            });
+            return allOk;
+        };
+
+        const win = check('drop-a', r.a.en) & check('drop-b', r.b.en);
+        win ? playSound(800, 'sine', 0.3) : playSound(150, 'sawtooth', 0.4);
+    }
+
+    function initRound() {
+        const r = rounds[currentRoundIdx];
+        document.getElementById('zh-a').innerText = r.a.zh;
+        document.getElementById('zh-b').innerText = r.b.zh;
+        document.getElementById('drop-a').innerHTML = "";
+        document.getElementById('drop-b').innerHTML = "";
+        createWords(r.a.en, r.a.dist, 'bank-a', 'a');
+        createWords(r.b.en, r.b.dist, 'bank-b', 'b');
+    }
+
+    function nextRound() {
+        currentRoundIdx = (currentRoundIdx + 1) % rounds.length;
+        initRound();
+    }
+
+    function editNames() {
+        const n = prompt("Names (split by comma):", students.join(", "));
+        if(n) students = n.split(",").map(s=>s.trim());
+    }
+
+    function pickTwoStudents() {
+        if(students.length < 2) return;
+        let p = [...students];
+        const s1 = p.splice(Math.floor(Math.random()*p.length),1);
+        const s2 = p.splice(Math.floor(Math.random()*p.length),1);
+        document.getElementById('name-display').innerText = `A: ${s1} | B: ${s2}`;
+    }
+
+    window.onload = initRound;
+</script>
+</body>
+</html>
